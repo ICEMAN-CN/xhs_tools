@@ -1,5 +1,14 @@
 import api from './api'
 import { NoteDetail, NoteListItem, SearchParams } from '../types/note'
+import {
+  DashboardStats,
+  TagStats,
+  ContentTypeStats,
+  TimeDistributionStats,
+  CreatorStats,
+  EngagementTrend,
+  ContentLengthStats,
+} from '../types/analytics'
 
 // 认证相关
 export const authApi = {
@@ -67,4 +76,49 @@ export const exportApi = {
 
   // 获取下载链接
   getDownloadUrl: (filename: string) => `/api/v1/export/download/${filename}`,
+}
+
+// 数据分析相关
+export const analyticsApi = {
+  // 获取仪表盘统计
+  getDashboard: (startDate?: string, endDate?: string) =>
+    api.get<DashboardStats>('/analytics/dashboard', {
+      params: { start_date: startDate, end_date: endDate },
+    }),
+
+  // 获取互动趋势
+  getEngagementTrends: (startDate?: string, endDate?: string) =>
+    api.get<EngagementTrend[]>('/analytics/engagement', {
+      params: { start_date: startDate, end_date: endDate },
+    }),
+
+  // 获取标签分析
+  getTagAnalysis: (limit = 20, startDate?: string, endDate?: string) =>
+    api.get<TagStats[]>('/analytics/tags', {
+      params: { limit, start_date: startDate, end_date: endDate },
+    }),
+
+  // 获取内容类型分布
+  getContentTypeStats: (startDate?: string, endDate?: string) =>
+    api.get<ContentTypeStats[]>('/analytics/content-types', {
+      params: { start_date: startDate, end_date: endDate },
+    }),
+
+  // 获取时间分布
+  getTimeDistribution: (startDate?: string, endDate?: string) =>
+    api.get<TimeDistributionStats>('/analytics/time-distribution', {
+      params: { start_date: startDate, end_date: endDate },
+    }),
+
+  // 获取创作者排行
+  getCreatorAnalysis: (limit = 10, startDate?: string, endDate?: string) =>
+    api.get<CreatorStats[]>('/analytics/creators', {
+      params: { limit, start_date: startDate, end_date: endDate },
+    }),
+
+  // 获取内容长度分析
+  getContentLengthAnalysis: (startDate?: string, endDate?: string) =>
+    api.get<ContentLengthStats[]>('/analytics/content-length', {
+      params: { start_date: startDate, end_date: endDate },
+    }),
 }

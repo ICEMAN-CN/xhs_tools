@@ -3,20 +3,22 @@ import { Layout, Menu } from 'antd'
 import {
   SearchOutlined,
   FileTextOutlined,
-  DownloadOutlined,
   SettingOutlined,
   RobotOutlined,
+  BarChartOutlined,
 } from '@ant-design/icons'
 import CrawlerPage from './pages/CrawlerPage'
 import NotesPage from './pages/NotesPage'
 import GeneratorPage from './pages/GeneratorPage'
 import SettingsPage from './pages/SettingsPage'
+import AnalyticsPage from './pages/AnalyticsPage'
 
 const { Sider, Content, Header } = Layout
 
 const menuItems = [
   { key: '/crawler', icon: <SearchOutlined />, label: '数据采集' },
   { key: '/notes', icon: <FileTextOutlined />, label: '笔记管理' },
+  { key: '/analytics', icon: <BarChartOutlined />, label: '数据分析' },
   { key: '/generator', icon: <RobotOutlined />, label: 'AI生成' },
   { key: '/settings', icon: <SettingOutlined />, label: '设置' },
 ]
@@ -61,6 +63,7 @@ function App() {
               <Route path="/" element={<Navigate to="/crawler" replace />} />
               <Route path="/crawler" element={<CrawlerPage />} />
               <Route path="/notes" element={<NotesPage />} />
+              <Route path="/analytics" element={<AnalyticsPage />} />
               <Route path="/generator" element={<GeneratorPage />} />
               <Route path="/settings" element={<SettingsPage />} />
             </Routes>
