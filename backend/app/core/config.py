@@ -33,6 +33,21 @@ class Settings(BaseSettings):
     openai_base_url: Optional[str] = None
     openai_model: str = "gpt-4o-mini"
 
+    # AI Provider Configuration
+    ai_provider: str = "openai"  # openai, zhipuai, ollama
+
+    # ZhipuAI
+    zhipuai_api_key: Optional[str] = None
+    zhipuai_model: str = "glm-4-flash"
+
+    # Ollama
+    ollama_base_url: str = "http://localhost:11434"
+    ollama_model: str = "qwen2.5:7b"
+
+    # Generation Settings
+    ai_max_tokens: int = 2000
+    ai_temperature: float = 0.7
+
     # 代理配置
     proxy_url: Optional[str] = None
 
