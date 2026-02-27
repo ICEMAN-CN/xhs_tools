@@ -1,5 +1,7 @@
 // background.js - Service Worker 后台脚本
 
+const API_BASE = 'http://localhost:8000/api/v1'
+
 // 监听来自 popup 和 content script 的消息
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
   handleMessage(request, sender, sendResponse)
@@ -42,8 +44,79 @@ async function handleMessage(request, sender, sendResponse) {
       }
       break
 
+    case 'saveNote':
+      // 直接保存笔记数据到后端
+      const saveResult = await saveNoteDirect(request.data)
+      sendResponse(saveResult)
+      break
+
+    case 'batchSaveNotes':
+      // 批量保存笔记
+      const batchResult = await batchSave(request.notes)
+      sendResponse(batchResult)
+      break
+
+    case 'getStats':
+      // 获取统计信息
+      const stats = await fetchStats()
+      sendResponse(stats)
+      break
+
     default:
       sendResponse({ success: false, error: '未知操作' })
+  }
+}
+
+// 直接保存笔记到后端
+async function saveNoteDirect(noteData) {
+  try {
+    const response = await fetch(`${API_BASE}/notes`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(noteData),
+    })
+    const data = await response.json()
+    if (data.code === 0) {
+      return { success: true, data: data.data }
+    } else {
+      return { success: false, error: data.message }
+    }
+  } catch (error) {
+    return { success: false, error: error.message }
+  }
+}
+
+// 批量保存笔记
+async function batchSave(notes) {
+  try {
+    const response = await fetch(`${API_BASE}/notes/batch`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(notes),
+    })
+    const data = await response.json()
+    if (data.code === 0) {
+      return { success: true, data: data.data }
+    } else {
+      return { success: false, error: data.message }
+    }
+  } catch (error) {
+    return { success: false, error: error.message }
+  }
+}
+
+// 获取统计信息
+async function fetchStats() {
+  try {
+    const response = await fetch(`${API_BASE}/notes/stats`)
+    const data = await response.json()
+    if (data.code === 0) {
+      return { success: true, data: data.data }
+    } else {
+      return { success: false, error: data.message }
+    }
+  } catch (error) {
+    return { success: false, error: error.message }
   }
 }
 
@@ -51,7 +124,7 @@ async function handleMessage(request, sender, sendResponse) {
 async function crawlNote(noteId) {
   try {
     // 向后端 API 发送请求
-    const response = await fetch(`http://localhost:8000/api/v1/crawler/note`, {
+    const response = await fetch(`${API_BASE}/crawler/note`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ url: noteId }),
@@ -73,7 +146,7 @@ async function crawlNote(noteId) {
 async function downloadImages(noteId) {
   try {
     // 先采集获取图片 URL
-    const response = await fetch(`http://localhost:8000/api/v1/crawler/download/${noteId}?download_images=true&download_video=false`)
+    const response = await fetch(`${API_BASE}/crawler/download/${noteId}?download_images=true&download_video=false`)
     const data = await response.json()
 
     if (data.code === 0 && data.data?.files) {
@@ -96,7 +169,7 @@ async function downloadImages(noteId) {
 // 下载视频
 async function downloadVideo(noteId) {
   try {
-    const response = await fetch(`http://localhost:8000/api/v1/crawler/download/${noteId}?download_images=false&download_video=true`)
+    const response = await fetch(`${API_BASE}/crawler/download/${noteId}?download_images=false&download_video=true`)
     const data = await response.json()
 
     if (data.code === 0 && data.data?.files) {

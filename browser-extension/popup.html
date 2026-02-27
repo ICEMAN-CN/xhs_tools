@@ -4,15 +4,19 @@
   <meta charset="UTF-8">
   <style>
     body {
-      width: 320px;
+      width: 340px;
       padding: 16px;
       font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
       font-size: 14px;
+      margin: 0;
     }
     h2 {
       margin: 0 0 16px;
       color: #ff2442;
       font-size: 18px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
     }
     .status {
       padding: 8px 12px;
@@ -28,6 +32,86 @@
       background: #fff2e8;
       color: #fa8c16;
     }
+
+    /* 统计卡片 */
+    .stats {
+      display: flex;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    .stat-item {
+      flex: 1;
+      background: #fafafa;
+      border-radius: 8px;
+      padding: 12px;
+      text-align: center;
+    }
+    .stat-value {
+      font-size: 24px;
+      font-weight: 600;
+      color: #ff2442;
+    }
+    .stat-label {
+      font-size: 12px;
+      color: #666;
+      margin-top: 4px;
+    }
+
+    /* 最近笔记 */
+    .recent-notes {
+      margin-bottom: 16px;
+    }
+    .recent-notes h3 {
+      margin: 0 0 12px;
+      font-size: 14px;
+      color: #333;
+    }
+    .note-list {
+      max-height: 200px;
+      overflow-y: auto;
+    }
+    .note-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: background 0.2s;
+    }
+    .note-item:hover {
+      background: #f5f5f5;
+    }
+    .note-thumb {
+      width: 40px;
+      height: 40px;
+      border-radius: 4px;
+      object-fit: cover;
+      background: #eee;
+    }
+    .note-content {
+      flex: 1;
+      min-width: 0;
+    }
+    .note-title {
+      font-size: 13px;
+      color: #333;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .note-meta {
+      font-size: 11px;
+      color: #999;
+      margin-top: 2px;
+    }
+    .empty-list {
+      text-align: center;
+      color: #999;
+      padding: 20px;
+      font-size: 13px;
+    }
+
     .actions {
       display: flex;
       flex-direction: column;
@@ -85,14 +169,47 @@
       color: #666;
       font-size: 12px;
     }
+
+    /* 加载状态 */
+    .loading {
+      text-align: center;
+      padding: 20px;
+      color: #999;
+    }
   </style>
 </head>
 <body>
-  <h2>📱 XHS Tools</h2>
+  <h2>XHS Tools</h2>
 
   <div id="status" class="status logged-out">
     检测中...
   </div>
+
+  <!-- 统计卡片 -->
+  <div class="stats">
+    <div class="stat-item">
+      <div class="stat-value" id="totalNotes">-</div>
+      <div class="stat-label">已保存</div>
+    </div>
+    <div class="stat-item">
+      <div class="stat-value" id="totalLikes">-</div>
+      <div class="stat-label">点赞</div>
+    </div>
+    <div class="stat-item">
+      <div class="stat-value" id="totalCollects">-</div>
+      <div class="stat-label">收藏</div>
+    </div>
+  </div>
+
+  <!-- 最近笔记 -->
+  <div class="recent-notes">
+    <h3>最近保存</h3>
+    <div id="recentNotes" class="note-list">
+      <div class="loading">加载中...</div>
+    </div>
+  </div>
+
+  <div class="divider"></div>
 
   <div id="noteInfo" class="note-info hidden">
     <h3>当前笔记</h3>
@@ -101,20 +218,20 @@
 
   <div class="actions">
     <button id="crawlNote" class="primary" disabled>
-      📥 采集当前笔记
+      采集当前笔记
     </button>
     <button id="downloadImages" class="secondary" disabled>
-      🖼️ 下载无水印图片
+      下载无水印图片
     </button>
     <button id="downloadVideo" class="secondary" disabled>
-      🎬 下载视频
+      下载视频
     </button>
     <div class="divider"></div>
     <button id="openDashboard" class="secondary">
-      🏠 打开管理面板
+      打开管理面板
     </button>
     <button id="openSettings" class="secondary">
-      ⚙️ 设置
+      设置
     </button>
   </div>
 
