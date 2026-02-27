@@ -1,0 +1,6 @@
+/* content.css - 内容脚本样式 */
+
+#xhs-tools-float-btn:hover {
+  transform: scale(1.1);
+  transition: transform 0.2s;
+}
