@@ -2,7 +2,8 @@
 from fastapi import APIRouter
 from loguru import logger
 
-from app.schemas.common import success, error
+from app.core.exceptions import CrawlerError
+from app.schemas.common import success
 from app.schemas.note import (
     CrawlNoteRequest,
     CrawlUserRequest,
@@ -24,7 +25,7 @@ async def crawl_note(request: CrawlNoteRequest):
         return success(note)
     except Exception as e:
         logger.error(f"采集笔记失败: {e}")
-        return error(message=str(e))
+        raise CrawlerError(f"采集笔记失败: {str(e)}")
 
 
 @router.post("/search")
@@ -41,7 +42,7 @@ async def search_notes(params: SearchParams):
         return success(result)
     except Exception as e:
         logger.error(f"搜索笔记失败: {e}")
-        return error(message=str(e))
+        raise CrawlerError(f"搜索笔记失败: {str(e)}")
 
 
 @router.post("/user")
@@ -57,7 +58,7 @@ async def crawl_user_notes(request: CrawlUserRequest):
         return success(result)
     except Exception as e:
         logger.error(f"采集用户笔记失败: {e}")
-        return error(message=str(e))
+        raise CrawlerError(f"采集用户笔记失败: {str(e)}")
 
 
 @router.post("/comments")
@@ -72,7 +73,7 @@ async def crawl_comments(request: CrawlCommentRequest):
         return success(result)
     except Exception as e:
         logger.error(f"采集评论失败: {e}")
-        return error(message=str(e))
+        raise CrawlerError(f"采集评论失败: {str(e)}")
 
 
 @router.get("/download/{note_id}")
@@ -88,4 +89,4 @@ async def download_resources(note_id: str, download_images: bool = True, downloa
         return success(result)
     except Exception as e:
         logger.error(f"下载资源失败: {e}")
-        return error(message=str(e))
+        raise CrawlerError(f"下载资源失败: {str(e)}")

@@ -4,9 +4,17 @@ from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.exceptions import RequestValidationError
 from loguru import logger
 
 from app.core.config import get_settings
+from app.core.database import init_db, close_db
+from app.core.exceptions import XHSError
+from app.core.error_handlers import (
+    xhs_error_handler,
+    validation_error_handler,
+    generic_error_handler,
+)
 from app.api.router import api_router
 
 
@@ -18,10 +26,15 @@ async def lifespan(app: FastAPI):
     # 创建数据目录
     Path(settings.data_dir).mkdir(parents=True, exist_ok=True)
 
+    # 初始化数据库
+    await init_db()
+
     logger.info(f"Starting {settings.app_name} v{settings.app_version}")
 
     yield
 
+    # 关闭数据库连接
+    await close_db()
     logger.info("Shutting down...")
 
 
@@ -43,6 +56,11 @@ def create_app() -> FastAPI:
         allow_methods=["*"],
         allow_headers=["*"],
     )
+
+    # 注册异常处理器
+    app.add_exception_handler(XHSError, xhs_error_handler)
+    app.add_exception_handler(RequestValidationError, validation_error_handler)
+    app.add_exception_handler(Exception, generic_error_handler)
 
     # 注册路由
     app.include_router(api_router, prefix=settings.api_prefix)

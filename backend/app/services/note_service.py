@@ -2,25 +2,25 @@
 from datetime import datetime
 from typing import Optional
 from pathlib import Path
-import json
 
 from loguru import logger
+from sqlalchemy import select, func, or_
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
-from app.schemas.note import NoteDetail
+from app.core.exceptions import NoteNotFoundError, NoteAlreadyExistsError, ValidationError
+from app.models.note import Note
 
 
 class NoteService:
     """笔记管理服务 - 负责本地笔记的 CRUD"""
 
-    def __init__(self):
+    def __init__(self, db: AsyncSession):
+        self.db = db
         self.settings = get_settings()
+        # 保留数据目录用于向后兼容
         self.data_dir = Path(self.settings.data_dir) / "notes"
         self.data_dir.mkdir(parents=True, exist_ok=True)
-
-    def _get_note_file(self, note_id: str) -> Path:
-        """获取笔记文件路径"""
-        return self.data_dir / f"{note_id}.json"
 
     async def list_notes(
         self,
@@ -29,83 +29,167 @@ class NoteService:
         keyword: Optional[str] = None,
     ) -> dict:
         """获取笔记列表"""
-        notes = []
+        # 构建查询
+        query = select(Note)
 
-        for file in self.data_dir.glob("*.json"):
-            try:
-                data = json.loads(file.read_text())
-                # 关键词过滤
-                if keyword:
-                    if keyword.lower() not in data.get("title", "").lower():
-                        if keyword.lower() not in data.get("desc", "").lower():
-                            continue
-                notes.append(data)
-            except Exception as e:
-                logger.warning(f"读取笔记文件失败 {file}: {e}")
+        # 关键词过滤
+        if keyword:
+            search_pattern = f"%{keyword.lower()}%"
+            query = query.where(
+                or_(
+                    func.lower(Note.title).like(search_pattern),
+                    func.lower(Note.desc).like(search_pattern),
+                )
+            )
 
-        # 按时间排序
-        notes.sort(key=lambda x: x.get("create_time", ""), reverse=True)
+        # 获取总数
+        count_query = select(func.count()).select_from(query.subquery())
+        total_result = await self.db.execute(count_query)
+        total = total_result.scalar() or 0
 
-        # 分页
-        total = len(notes)
-        start = (page - 1) * page_size
-        end = start + page_size
+        # 按时间排序并分页
+        query = query.order_by(Note.saved_at.desc())
+        query = query.offset((page - 1) * page_size).limit(page_size)
+
+        # 执行查询
+        result = await self.db.execute(query)
+        notes = result.scalars().all()
 
         return {
-            "items": notes[start:end],
+            "items": [note.to_dict() for note in notes],
             "total": total,
             "page": page,
             "page_size": page_size,
-            "has_more": end < total,
+            "has_more": (page * page_size) < total,
         }
 
     async def get_note(self, note_id: str) -> Optional[dict]:
         """获取笔记详情"""
-        file = self._get_note_file(note_id)
-        if not file.exists():
+        query = select(Note).where(Note.note_id == note_id)
+        result = await self.db.execute(query)
+        note = result.scalar_one_or_none()
+
+        if note is None:
             return None
 
-        try:
-            return json.loads(file.read_text())
-        except Exception as e:
-            logger.error(f"读取笔记失败: {e}")
-            return None
+        return note.to_dict()
 
     async def save_note(self, note: dict) -> bool:
         """保存笔记"""
-        note_id = note.get("note_id")
+        # 兼容不同的 note_id 字段名
+        note_id = note.get("note_id") or note.get("noteId")
         if not note_id:
-            return False
+            raise ValidationError("缺少 note_id")
 
-        file = self._get_note_file(note_id)
+        # 检查是否已存在
+        existing = await self.get_note(note_id)
+        if existing:
+            raise NoteAlreadyExistsError(note_id)
 
-        # 添加保存时间
-        note["saved_at"] = datetime.now().isoformat()
+        # 解析用户信息
+        user_info = note.get("user") or {}
 
-        try:
-            file.write_text(json.dumps(note, ensure_ascii=False, indent=2))
-            return True
-        except Exception as e:
-            logger.error(f"保存笔记失败: {e}")
-            return False
+        # 解析互动数据
+        interact_info = note.get("interactInfo") or {}
+
+        # 创建笔记记录
+        new_note = Note(
+            note_id=note_id,
+            title=note.get("title", ""),
+            desc=note.get("desc"),
+            note_type=note.get("type") or note.get("note_type") or "normal",
+            user_info=user_info if user_info else None,
+            images=note.get("images"),
+            video=note.get("video"),
+            interact_info=interact_info if interact_info else None,
+            tags=note.get("tags"),
+            ip_location=note.get("ip_location"),
+            at_user_list=note.get("at_user_list"),
+            publish_time=self._parse_datetime(note.get("publish_time")),
+        )
+
+        self.db.add(new_note)
+        await self.db.flush()
+
+        return True
 
     async def delete_note(self, note_id: str) -> bool:
         """删除笔记"""
-        file = self._get_note_file(note_id)
-        if not file.exists():
-            return False
+        query = select(Note).where(Note.note_id == note_id)
+        result = await self.db.execute(query)
+        note = result.scalar_one_or_none()
 
-        try:
-            file.unlink()
-            return True
-        except Exception as e:
-            logger.error(f"删除笔记失败: {e}")
-            return False
+        if note is None:
+            raise NoteNotFoundError(note_id)
+
+        await self.db.delete(note)
+        return True
 
     async def batch_save(self, notes: list[dict]) -> int:
         """批量保存笔记"""
         success_count = 0
         for note in notes:
-            if await self.save_note(note):
+            try:
+                await self.save_note(note)
                 success_count += 1
+            except NoteAlreadyExistsError:
+                # 跳过已存在的笔记
+                logger.debug(f"笔记已存在，跳过: {note.get('note_id')}")
+            except ValidationError as e:
+                logger.warning(f"验证失败，跳过: {e.message}")
         return success_count
+
+    async def get_stats(self) -> dict:
+        """获取笔记统计"""
+        # 总数
+        total_query = select(func.count()).select_from(Note)
+        total_result = await self.db.execute(total_query)
+        total = total_result.scalar() or 0
+
+        # 视频笔记数
+        video_query = select(func.count()).select_from(Note).where(
+            or_(Note.video.isnot(None), Note.note_type == "video")
+        )
+        video_result = await self.db.execute(video_query)
+        video_count = video_result.scalar() or 0
+
+        # 总点赞数和收藏数
+        # 由于 interact_info 是 JSON，需要遍历计算
+        notes_query = select(Note.interact_info)
+        notes_result = await self.db.execute(notes_query)
+        interact_infos = notes_result.scalars().all()
+
+        total_likes = 0
+        total_collects = 0
+        for info in interact_infos:
+            if info:
+                total_likes += info.get("likedCount", 0) or 0
+                total_collects += info.get("collectedCount", 0) or 0
+
+        return {
+            "total": total,
+            "video_count": video_count,
+            "total_likes": total_likes,
+            "total_collects": total_collects,
+        }
+
+    def _parse_datetime(self, value: Optional[str]) -> Optional[datetime]:
+        """解析日期时间字符串"""
+        if not value:
+            return None
+
+        # 尝试多种格式
+        formats = [
+            "%Y-%m-%dT%H:%M:%S",
+            "%Y-%m-%dT%H:%M:%S.%f",
+            "%Y-%m-%dT%H:%M:%S%z",
+            "%Y-%m-%d %H:%M:%S",
+        ]
+
+        for fmt in formats:
+            try:
+                return datetime.strptime(value.replace("Z", "+00:00").split("+")[0], fmt.split("%z")[0].rstrip("+"))
+            except (ValueError, AttributeError):
+                continue
+
+        return None

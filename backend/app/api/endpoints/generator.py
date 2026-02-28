@@ -3,9 +3,10 @@ import logging
 import re
 from typing import AsyncGenerator
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends
 from fastapi.responses import StreamingResponse
 
+from app.core.exceptions import AIServiceError
 from app.schemas.generator import (
     GenerateRequest,
     GenerateResponse,
@@ -44,7 +45,6 @@ async def create_sse_stream(
         yield "data: [DONE]\n\n"
     except Exception as e:
         logger.exception("Stream error occurred")
-        # 不暴露具体错误信息给客户端
         yield "data: [ERROR] 服务暂时不可用，请稍后重试\n\n"
 
 
@@ -83,21 +83,16 @@ def parse_generated_content(raw_content: str) -> GenerateResponse:
         # 正文内容
         if in_content or not title:
             if not title and len(line) < MAX_TITLE_LINE_LENGTH and not content_lines:
-                # 第一行可能是标题（没有【】包裹的情况）
                 title = line
                 in_content = True
             else:
                 content_lines.append(line)
                 in_content = True
 
-    # 如果没有解析到标题，使用默认值
     if not title:
         title = "笔记分享"
 
-    # 清理正文
     content = "\n\n".join(content_lines).strip()
-
-    # 去重标签
     tags = list(dict.fromkeys(tags))[:MAX_TAGS]
 
     return GenerateResponse(title=title, content=content, tags=tags)
@@ -106,10 +101,8 @@ def parse_generated_content(raw_content: str) -> GenerateResponse:
 def parse_titles(raw_content: str) -> list[str]:
     """解析标题列表"""
     lines = [line.strip() for line in raw_content.strip().split("\n") if line.strip()]
-    # 移除可能的编号前缀
     titles = []
     for line in lines:
-        # 移除数字编号 (如 "1. ", "1、", "1: ")
         cleaned = re.sub(r"^\d+[\.\、\:\s]+", "", line)
         if cleaned:
             titles.append(cleaned)
@@ -118,9 +111,7 @@ def parse_titles(raw_content: str) -> list[str]:
 
 def parse_tags(raw_content: str) -> list[str]:
     """解析标签列表"""
-    # 提取所有 #标签 格式的内容
     tags = re.findall(r"#(\S+)", raw_content)
-    # 也尝试按空格分割
     if not tags:
         tags = [t.strip() for t in raw_content.split() if t.strip()]
     return list(dict.fromkeys(tags))[:MAX_TAGS]
@@ -134,12 +125,11 @@ async def get_ai_status(
     status = service.get_status()
     available = await service.is_available()
 
-    # 检查是否已配置
     provider = service.settings.ai_provider.lower()
     if provider == "zhipuai":
         configured = bool(service.settings.zhipuai_api_key)
     elif provider == "ollama":
-        configured = True  # Ollama 本地服务不需要配置
+        configured = True
     else:
         configured = bool(service.settings.openai_api_key)
 
@@ -163,20 +153,13 @@ async def generate_content(
     - 流式：返回 Server-Sent Events
     - 非流式：返回完整 JSON 响应
     """
-    # 检查服务是否可用
     if not await service.is_available():
-        raise HTTPException(
-            status_code=503,
-            detail="AI 服务不可用，请检查配置",
-        )
+        raise AIServiceError("AI 服务不可用，请检查配置")
 
     style = StyleType(request.style.value)
-
-    # TODO: 如果有 reference_note_ids，从数据库获取参考笔记内容
     reference_notes = None
 
     if request.stream:
-        # 流式输出
         async def stream_generator() -> AsyncGenerator[str, None]:
             result = await service.generate_note(
                 topic=request.topic,
@@ -197,7 +180,6 @@ async def generate_content(
             },
         )
     else:
-        # 非流式输出
         try:
             result = await service.generate_note(
                 topic=request.topic,
@@ -209,7 +191,7 @@ async def generate_content(
             return parse_generated_content(raw_content)
         except Exception as e:
             logger.exception("Generation failed")
-            raise HTTPException(status_code=500, detail="生成失败，请稍后重试")
+            raise AIServiceError("生成失败，请稍后重试")
 
 
 @router.post("/rewrite")
@@ -219,10 +201,7 @@ async def rewrite_content(
 ):
     """改写内容（伪原创）"""
     if not await service.is_available():
-        raise HTTPException(
-            status_code=503,
-            detail="AI 服务不可用，请检查配置",
-        )
+        raise AIServiceError("AI 服务不可用，请检查配置")
 
     if request.stream:
         async def stream_generator() -> AsyncGenerator[str, None]:
@@ -252,7 +231,7 @@ async def rewrite_content(
             return RewriteResponse(content=content)
         except Exception as e:
             logger.exception("Rewrite failed")
-            raise HTTPException(status_code=500, detail="改写失败，请稍后重试")
+            raise AIServiceError("改写失败，请稍后重试")
 
 
 @router.post("/title", response_model=TitleOptimizeResponse)
@@ -262,10 +241,7 @@ async def optimize_title(
 ):
     """优化标题"""
     if not await service.is_available():
-        raise HTTPException(
-            status_code=503,
-            detail="AI 服务不可用，请检查配置",
-        )
+        raise AIServiceError("AI 服务不可用，请检查配置")
 
     try:
         result = await service.optimize_title(title=request.title)
@@ -273,7 +249,7 @@ async def optimize_title(
         return TitleOptimizeResponse(titles=titles)
     except Exception as e:
         logger.exception("Title optimization failed")
-        raise HTTPException(status_code=500, detail="标题优化失败，请稍后重试")
+        raise AIServiceError("标题优化失败，请稍后重试")
 
 
 @router.post("/tags", response_model=TagRecommendResponse)
@@ -283,10 +259,7 @@ async def recommend_tags(
 ):
     """推荐标签"""
     if not await service.is_available():
-        raise HTTPException(
-            status_code=503,
-            detail="AI 服务不可用，请检查配置",
-        )
+        raise AIServiceError("AI 服务不可用，请检查配置")
 
     try:
         result = await service.recommend_tags(content=request.content)
@@ -294,4 +267,4 @@ async def recommend_tags(
         return TagRecommendResponse(tags=tags)
     except Exception as e:
         logger.exception("Tag recommendation failed")
-        raise HTTPException(status_code=500, detail="标签推荐失败，请稍后重试")
+        raise AIServiceError("标签推荐失败，请稍后重试")
